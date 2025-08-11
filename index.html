@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Récup GamePass - Mini outil</title>
+  <style>
+    body{font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial;display:flex;flex-direction:column;align-items:center;padding:24px;background:#0f1720;color:#e6eef8}
+    h1{margin:8px 0 16px}
+    .card{background:#0b1220;padding:16px;border-radius:10px;box-shadow:0 6px 20px rgba(2,6,23,0.6);width:100%;max-width:760px}
+    label,input,button{display:block;width:100%}
+    input{padding:10px;margin:8px 0;border-radius:8px;border:1px solid #263145;background:#07101a;color:#fff}
+    button{padding:10px;margin-top:8px;border-radius:8px;border:0;background:#0ea5a3;color:#012;cursor:pointer}
+    .list{margin-top:12px}
+    .gp{padding:8px;border-radius:6px;background:#06111a;margin-bottom:8px}
+    .muted{color:#9fb0c7;font-size:13px}
+    .error{color:#ff7b7b}
+    .note{margin-top:12px;font-size:13px;color:#b9d3e6}
+  </style>
+</head>
+<body>
+  <h1>Mini-outil : afficher GamePasses d'un joueur</h1>
+
+  <div class="card">
+    <label for="userid">Entrez l'UserId Roblox du joueur (ex: 1234567)</label>
+    <input id="userid" placeholder="UserId Roblox" />
+
+    <label for="proxy">Adresse du proxy (ton serveur) :</label>
+    <input id="proxy" placeholder="https://ton-proxy.example" />
+
+    <button id="fetchBtn">Récupérer les gamepasses</button>
+
+    <div id="status" class="muted">Prêt. Remplace <code>proxy</code> par ton serveur, puis clique sur "Récupérer".</div>
+
+    <div id="result" class="list"></div>
+
+    <div class="note">
+      <strong>Remarques :</strong>
+      <ul>
+        <li>Cet outil attend qu’un serveur proxy soit disponible. Le proxy appelle l’API Roblox et renvoie du JSON.</li>
+        <li>Si tu veux, je peux te fournir le code du proxy (Node.js) que tu peux coller sur Replit/Glitch.</li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    // NOTE : ce fichier HTML contient du JavaScript client pour faire l'affichage.
+    // Il <strong>ne</strong> peut pas récupérer directement l'API Roblox à cause du CORS,
+    // d'où le besoin d'un proxy (serveur intermédiaire).
+    const fetchBtn = document.getElementById('fetchBtn');
+    const useridInput = document.getElementById('userid');
+    const proxyInput = document.getElementById('proxy');
+    const status = document.getElementById('status');
+    const result = document.getElementById('result');
+
+    function setStatus(text, isError) {
+      status.textContent = text;
+      status.className = isError ? 'error' : 'muted';
+    }
+
+    fetchBtn.addEventListener('click', async () => {
+      result.innerHTML = '';
+      const userId = useridInput.value.trim();
+      let proxy = proxyInput.value.trim();
+
+      if (!userId) { setStatus('Renseigne un UserId.', true); return; }
+      if (!proxy) { setStatus('Renseigne l\'URL du proxy (ton serveur).', true); return; }
+
+      // supprime slash final si présent
+      if (proxy.endsWith('/')) proxy = proxy.slice(0, -1);
+
+      setStatus('Chargement…');
+
+      try {
+        // ton proxy doit répondre sur /gamepasses/:userid avec JSON
+        const res = await fetch(proxy + '/gamepasses/' + encodeURIComponent(userId));
+        if (!res.ok) {
+          const txt = await res.text();
+          setStatus('Erreur serveur proxy : ' + res.status + ' — ' + txt, true);
+          return;
+        }
+        const data = await res.json();
+
+        if (!Array.isArray(data) || data.length === 0) {
+          setStatus('Aucun gamepass trouvé (ou format inattendu).');
+          return;
+        }
+
+        setStatus('Gamepasses reçus : ' + data.length);
+        // Affichage simple
+        data.forEach(item => {
+          // item doit contenir au min : name, id, price (selon ce que renvoie le proxy)
+          const el = document.createElement('div');
+          el.className = 'gp';
+          const title = item.name || item.displayName || ('GamePass #' + (item.id || item.assetId || '??'));
+          const id = item.id || item.assetId || item.passetId || '';
+          const price = (item.price || item.PriceInRobux || item.Price || item.PurchasePrice) ? (' — ' + (item.price || item.PriceInRobux || item.Price || item.PurchasePrice) + ' R$') : '';
+          el.innerHTML = '<strong>' + escapeHtml(title) + '</strong><div class="muted">id: ' + escapeHtml(String(id)) + price + '</div>';
+          result.appendChild(el);
+        });
+      } catch (err) {
+        setStatus('Erreur: ' + err.message, true);
+      }
+    });
+
+    function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  </script>
+</body>
+</html>
